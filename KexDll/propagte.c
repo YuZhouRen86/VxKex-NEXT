@@ -492,6 +492,28 @@ KEXAPI NTSTATUS NTAPI KexInitializePropagation(
 	}
 
 	//
+	// APPSPECIFICHACK: Disable propagation for Firefox because it is broken with
+	// content sandbox level 8 and higher (the default is 9).
+	//
+	// The NtOpenKey hook is responsible. Fixing this properly would require a
+	// propagation method that does not hook NtOpenKey, which is possible but requires
+	// a lot of research, which is not worth it for Firefox.
+	//
+
+	unless(KexData->IfeoParameters.DisableAppSpecific) {
+		// Pale moon is not included in this list because it already works without VxKex,
+		// and it does not actually run with VxKex (user32 imm32 load order issue).
+		if (AshExeBaseNameIs(L"firefox.exe") ||
+			AshExeBaseNameIs(L"librewolf.exe") ||
+			AshExeBaseNameIs(L"waterfox.exe") ||
+			AshExeBaseNameIs(L"floorp.exe")) {
+
+			KexLogInformationEvent(L"Propagation disabled for Firefox");
+			return STATUS_USER_DISABLED;
+		}
+	}
+
+	//
 	// If we are a WOW64 process, then we need to calculate the RVAs of the
 	// NtOpenKey export in the native (i.e. 64-bit) NTDLL.
 	//
@@ -739,6 +761,9 @@ STATIC NTSTATUS NTAPI Ext_NtCreateUserProcess(
 	ULONG ModifiedThreadFlags;
 	ULONG ModifiedProcessDesiredAccess;
 	ULONG ModifiedThreadDesiredAccess;
+	RTL_USER_PROCESS_PARAMETERS ModifiedProcessParameters;
+	PRTL_USER_PROCESS_PARAMETERS ModifiedProcessParametersPtr;
+	UNICODE_STRING DllPathAppend;
 	
 	ULONG ChildProcessBitness;
 
@@ -756,6 +781,7 @@ STATIC NTSTATUS NTAPI Ext_NtCreateUserProcess(
 	ModifiedProcessDesiredAccess = ProcessDesiredAccess;
 	ModifiedThreadDesiredAccess = ThreadDesiredAccess;
 	ModifiedThreadFlags = ThreadFlags;
+	ModifiedProcessParametersPtr = ProcessParameters;
 
 	//
 	// 1. We need to be able to write to the new process's memory space
@@ -768,10 +794,67 @@ STATIC NTSTATUS NTAPI Ext_NtCreateUserProcess(
 	//    so that we can install the hooks and have them called at the
 	//    appropriate time.
 	//
+	// 4. We need to look at ProcessParameters and make sure that the
+	//    DllPath string can be successfully shrunk by KexpShrinkDllPathLength
+	//    (in dllpath.c) in the child process. To achieve this, we will just add
+	//    duplicate %SystemRoot% (i.e. C:\Windows) entries to it such that
+	//    the duplicate %SystemRoot% entries have a greater or equal length
+	//    compared to Kex3264Dir.
+	//
 
 	ModifiedProcessDesiredAccess |= PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE;
 	ModifiedThreadDesiredAccess |= THREAD_SUSPEND_RESUME;
 	ModifiedThreadFlags |= THREAD_CREATE_FLAGS_CREATE_SUSPENDED;
+
+	if (ModifiedProcessParametersPtr && ProcessParameters->DllPath.Length != 0) {
+		ModifiedProcessParameters = *ProcessParameters;
+		ModifiedProcessParametersPtr = &ModifiedProcessParameters;
+		//
+		// Form ";%SystemRoot%" string, which will be stuck onto the end of
+		// DllPath until we are guaranteed to have enough space for Kex3264Dir.
+		//
+
+		RtlInitEmptyUnicodeStringFromTeb(&DllPathAppend);
+		RtlAppendUnicodeToString(&DllPathAppend, L";");
+		RtlAppendUnicodeStringToString(&DllPathAppend, &KexData->WinDir);
+
+		//
+		// Increase the length of our new DllPath until it's guaranteed that the
+		// child process can successfully add Kex3264Dir to the path.
+		//
+
+		until(ModifiedProcessParameters.DllPath.Length >=
+			ProcessParameters->DllPath.Length + KexData->Kex3264DirPath.Length + 1) {
+
+			ModifiedProcessParameters.DllPath.Length += DllPathAppend.Length;
+		}
+
+		//
+		// Allocate space for new DllPath.
+		//
+
+		ModifiedProcessParameters.DllPath.MaximumLength = ModifiedProcessParameters.DllPath.Length;
+
+		ModifiedProcessParameters.DllPath.Buffer = StackAlloc(
+			WCHAR,
+			KexRtlUnicodeStringCch(&ModifiedProcessParameters.DllPath));
+
+		//
+		// Form new DllPath.
+		//
+
+		RtlCopyUnicodeString(&ModifiedProcessParameters.DllPath, &ProcessParameters->DllPath);
+
+		until(ModifiedProcessParameters.DllPath.Length >=
+			ModifiedProcessParameters.DllPath.MaximumLength) {
+
+			RtlAppendUnicodeStringToString(&ModifiedProcessParameters.DllPath, &DllPathAppend);
+		}
+	}
+
+	//
+	// Call NtCreateUserProcess with our modified parameters.
+	//
 	
 	Status = KexNtCreateUserProcess(
 		ProcessHandle,
@@ -782,7 +865,7 @@ STATIC NTSTATUS NTAPI Ext_NtCreateUserProcess(
 		ThreadObjectAttributes,
 		ProcessFlags,
 		ModifiedThreadFlags,
-		ProcessParameters,
+		ModifiedProcessParametersPtr,
 		CreateInfo,
 		AttributeList);
 

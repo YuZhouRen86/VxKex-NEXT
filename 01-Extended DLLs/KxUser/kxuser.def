@@ -116,6 +116,7 @@ EXPORTS
 	;; pointer.c
 	;;
 
+	GetPointerDevice
 	GetPointerDevices
 	GetPointerType
 	GetPointerInfo

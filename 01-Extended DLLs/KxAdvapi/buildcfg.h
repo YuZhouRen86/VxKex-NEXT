@@ -36,6 +36,8 @@
 #define NOSOUND
 #define _UXTHEME_H_
 
+#define KXADVAPI
+
 #pragma comment(lib, "KexDll.lib")
 
 #define KEX_COMPONENT L"KxAdvapi"

@@ -8,7 +8,9 @@ KXDWAPI HRESULT WINAPI Ext_DWriteCreateFactory(
 {
 	if (IsEqualIID(iid, &IID_IDWriteFactory)) {
 		unless (KexData->IfeoParameters.DisableAppSpecific) {
-			if ((KexData->Flags & KEXDATA_FLAG_CHROMIUM)) {
+			if (KexData->Flags & KEXDATA_FLAG_CHROMIUM ||
+				(!KexShouldUseWorkaroundsForNewerWindows() &&
+				KexData->Flags & KEXDATA_FLAG_FIREFOX)) {
 				return DWriteCoreCreateFactory(factoryType, iid, factory);
 			}
 		}

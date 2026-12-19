@@ -65,6 +65,8 @@ EXPORTS
 	;; time.c
 	GetSystemTimePreciseAsFileTime
 	QueryUnbiasedInterruptTimePrecise
+	QueryInterruptTime
+	QueryInterruptTimePrecise
 
 	;; appmodel.c
 	AppPolicyGetProcessTerminationMethod

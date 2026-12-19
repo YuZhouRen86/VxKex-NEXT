@@ -13,6 +13,9 @@ EXPORTS
 	;; token.c
 	OpenProcessToken			= Ext_OpenProcessToken
 
+	;; regeval.c
+	RegEnumValueW				= Ext_RegEnumValueW
+
 	;; reggval.c
 	RegGetValueA				= Ext_RegGetValueA
 	RegGetValueW				= Ext_RegGetValueW

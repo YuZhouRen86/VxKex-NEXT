@@ -597,7 +597,7 @@
 #pragma comment(linker, "/EXPORT:RegEnumKeyExW=advapi32.RegEnumKeyExW")
 #pragma comment(linker, "/EXPORT:RegEnumKeyW=advapi32.RegEnumKeyW")
 #pragma comment(linker, "/EXPORT:RegEnumValueA=advapi32.RegEnumValueA")
-#pragma comment(linker, "/EXPORT:RegEnumValueW=advapi32.RegEnumValueW")
+//#pragma comment(linker, "/EXPORT:RegEnumValueW=advapi32.RegEnumValueW")
 #pragma comment(linker, "/EXPORT:RegFlushKey=advapi32.RegFlushKey")
 #pragma comment(linker, "/EXPORT:RegGetKeySecurity=advapi32.RegGetKeySecurity")
 //#pragma comment(linker, "/EXPORT:RegGetValueA=advapi32.RegGetValueA")

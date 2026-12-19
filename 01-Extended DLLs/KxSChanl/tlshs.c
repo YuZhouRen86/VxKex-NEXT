@@ -224,7 +224,7 @@ STATIC SECURITY_STATUS TlspProcessHandshakeMessage(
 
 	if (IoInformation->InBufferReadCb != IoInformation->InBufferCb) {
 		KexLogErrorEvent(
-			L"%lu bytes of trailing data after TLS handshake message with type %hs",
+			L"%lu bytes of trailing data after TLS handshake message with type %hu",
 			IoInformation->InBufferCb - IoInformation->InBufferReadCb,
 			MessageType);
 

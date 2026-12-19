@@ -84,6 +84,90 @@ Exit:
 #pragma warning(pop)
 }
 
+KXUSERAPI BOOL WINAPI GetPointerDevice(
+	IN	HANDLE					Device,
+	OUT	PPOINTER_DEVICE_INFO	DeviceInfo)
+{
+	UINT DevInfoSize;
+	RID_DEVICE_INFO DevInfo;
+	USHORT Usage;
+	UINT NameSize;
+	WCHAR *DeviceName;
+	WCHAR *FriendlyName;
+
+	if (!Device || !DeviceInfo) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	DevInfo.cbSize = sizeof(RID_DEVICE_INFO);
+	DevInfoSize = sizeof(RID_DEVICE_INFO);
+	if (GetRawInputDeviceInfo(Device, RIDI_DEVICEINFO, &DevInfo, &DevInfoSize) == (UINT)-1)
+		return FALSE;
+
+	if (DevInfo.dwType != RIM_TYPEHID || DevInfo.hid.usUsagePage != HID_USAGE_PAGE_DIGITIZER) {
+		SetLastError(ERROR_INVALID_HANDLE);
+		return FALSE;
+	}
+
+	Usage = DevInfo.hid.usUsage;
+	if (Usage != HID_USAGE_DIGITIZER_PEN &&
+		Usage != HID_USAGE_DIGITIZER_TOUCH_SCREEN &&
+		Usage != HID_USAGE_DIGITIZER_TOUCH_PAD) {
+		SetLastError(ERROR_INVALID_HANDLE);
+		return FALSE;
+	}
+
+	// Fill POINTER_DEVICE_INFO structure (field names exactly as SDK)
+	ZeroMemory(DeviceInfo, sizeof(POINTER_DEVICE_INFO));
+	DeviceInfo->device = Device;
+	DeviceInfo->displayOrientation = DISPLAYCONFIG_ROTATION_IDENTITY;
+	DeviceInfo->monitor = MonitorFromWindow(NULL, MONITOR_DEFAULTTOPRIMARY);
+	DeviceInfo->startingCursorId = 1;
+	DeviceInfo->maxActiveContacts = 1;
+	if (Usage == HID_USAGE_DIGITIZER_TOUCH_SCREEN) {
+		INT SystemMaximumTouches = GetSystemMetrics(SM_MAXIMUMTOUCHES);
+		if (SystemMaximumTouches > 0) DeviceInfo->maxActiveContacts = SystemMaximumTouches;
+	}
+
+	// Determine device type
+	if (Usage == HID_USAGE_DIGITIZER_PEN) {
+		DeviceInfo->pointerDeviceType = POINTER_DEVICE_TYPE_INTEGRATED_PEN;
+	} else if (Usage == HID_USAGE_DIGITIZER_TOUCH_SCREEN) {
+		DeviceInfo->pointerDeviceType = POINTER_DEVICE_TYPE_TOUCH;
+	} else if (Usage == HID_USAGE_DIGITIZER_TOUCH_PAD) {
+		DeviceInfo->pointerDeviceType = POINTER_DEVICE_TYPE_TOUCH_PAD;
+	} else {
+		DeviceInfo->pointerDeviceType = POINTER_DEVICE_TYPE_TOUCH; // fallback
+	}
+
+	// Retrieve device path to query friendly name via SetupAPI
+	NameSize = 0;
+	if (GetRawInputDeviceInfo(Device, RIDI_DEVICENAME, NULL, &NameSize) != (UINT)-1 && NameSize > 0) {
+		DeviceName = (PWSTR)LocalAlloc(LMEM_FIXED, (NameSize + 1) * sizeof(WCHAR));
+		if (DeviceName) {
+			if (GetRawInputDeviceInfo(Device, RIDI_DEVICENAME, DeviceName, &NameSize) != (UINT)-1) {
+				FriendlyName = GetDeviceFriendlyName(DeviceName);
+				if (FriendlyName) {
+					StringCchCopy(DeviceInfo->productString, POINTER_DEVICE_PRODUCT_STRING_MAX, FriendlyName);
+					LocalFree((HLOCAL)FriendlyName);
+				} else {
+					StringCchCopy(DeviceInfo->productString, POINTER_DEVICE_PRODUCT_STRING_MAX, L"Unknown Pointer Device");
+				}
+			} else {
+				StringCchCopy(DeviceInfo->productString, POINTER_DEVICE_PRODUCT_STRING_MAX, L"Unknown Pointer Device");
+			}
+			LocalFree((HLOCAL)DeviceName);
+		} else {
+			StringCchCopy(DeviceInfo->productString, POINTER_DEVICE_PRODUCT_STRING_MAX, L"Unknown Pointer Device");
+		}
+	} else {
+		StringCchCopy(DeviceInfo->productString, POINTER_DEVICE_PRODUCT_STRING_MAX, L"Unknown Pointer Device");
+	}
+
+	return TRUE;
+}
+
 KXUSERAPI BOOL WINAPI GetPointerDevices(
 	IN OUT	PUINT32					DeviceCount,
 	OUT		PPOINTER_DEVICE_INFO	PointerDevices)
@@ -103,8 +187,10 @@ KXUSERAPI BOOL WINAPI GetPointerDevices(
 	UINT CopyCount;
 
 	// Validate parameter
-	if (DeviceCount == NULL)
+	if (DeviceCount == NULL) {
+		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
+	}
 
 	// First call: get required buffer size for raw input device list
 	RawDeviceCount = 0;
@@ -122,6 +208,7 @@ KXUSERAPI BOOL WINAPI GetPointerDevices(
 	RawDevList = (PRAWINPUTDEVICELIST)LocalAlloc(LMEM_FIXED, RawDeviceCount * sizeof(RAWINPUTDEVICELIST));
 	if (RawDevList == NULL) {
 		*DeviceCount = 0;
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
 		return FALSE;
 	}
 
@@ -136,6 +223,7 @@ KXUSERAPI BOOL WINAPI GetPointerDevices(
 	if (TempList == NULL) {
 		LocalFree((HLOCAL)RawDevList);
 		*DeviceCount = 0;
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
 		return FALSE;
 	}
 
@@ -197,7 +285,6 @@ KXUSERAPI BOOL WINAPI GetPointerDevices(
 					FriendlyName = GetDeviceFriendlyName(DeviceName);
 					if (FriendlyName) {
 						StringCchCopy(TempList[ValidCount].productString, POINTER_DEVICE_PRODUCT_STRING_MAX, FriendlyName);
-						TempList[ValidCount].productString[POINTER_DEVICE_PRODUCT_STRING_MAX - 1] = L'\0';
 						LocalFree((HLOCAL)FriendlyName);
 					} else {
 						StringCchCopy(TempList[ValidCount].productString, POINTER_DEVICE_PRODUCT_STRING_MAX, L"Unknown Pointer Device");

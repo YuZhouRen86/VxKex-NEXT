@@ -20,6 +20,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Common Headers", "Common He
 		00-Common Headers\KexVer.h = 00-Common Headers\KexVer.h
 		00-Common Headers\KexW32ML.h = 00-Common Headers\KexW32ML.h
 		00-Common Headers\KseGuid.h = 00-Common Headers\KseGuid.h
+		00-Common Headers\KxAdvApi.h = 00-Common Headers\KxAdvApi.h
 		00-Common Headers\KxBase.h = 00-Common Headers\KxBase.h
 		00-Common Headers\KxCfgHlp.h = 00-Common Headers\KxCfgHlp.h
 		00-Common Headers\KxCom.h = 00-Common Headers\KxCom.h

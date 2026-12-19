@@ -226,10 +226,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="buildcfg.h" />
+    <ClInclude Include="kxadvapip.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.c" />
     <ClCompile Include="forwards.c" />
+    <ClCompile Include="regeval.c" />
     <ClCompile Include="reggval.c" />
     <ClCompile Include="regqval.c" />
     <ClCompile Include="time.c" />

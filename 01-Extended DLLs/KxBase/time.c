@@ -54,3 +54,34 @@ KXBASEAPI VOID WINAPI QueryUnbiasedInterruptTimePrecise(
 {
 	QueryUnbiasedInterruptTime(UnbiasedInterruptTimePrecise);
 }
+
+KXBASEAPI VOID WINAPI QueryInterruptTime(
+	OUT	PULONGLONG	InterruptTime)
+{
+	ULONG LowPart;
+	ULONG High1Time;
+	ULONG High2Time;
+
+	//
+	// The kernel updates the high part and the low part separately, because on x86
+	// it is inconvenient to atomically update a 64-bit value.
+	// This loop prevents a misinterpretation of the value which could be caused
+	// by a race condition where the kernel updates one part and not the other.
+	//
+
+	do {
+		High1Time = SharedUserData->InterruptTime.High1Time;
+		LowPart = SharedUserData->InterruptTime.LowPart;
+		High2Time = SharedUserData->InterruptTime.High2Time;
+	} while (High1Time != High2Time);
+
+	*InterruptTime = LowPart | ((ULONGLONG)High1Time << 32);
+}
+
+// Required for Chromium 158+. Chromium 158 uses it to check whether the pc
+// has gone to sleep between calls, probably some useless telemetry crap.
+KXBASEAPI VOID WINAPI QueryInterruptTimePrecise(
+	OUT	PULONGLONG	InterruptTimePrecise)
+{
+	QueryInterruptTime(InterruptTimePrecise);
+}
